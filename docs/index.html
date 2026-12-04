@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0b101b" />
+    <title>SkyFlick · Precision Arena</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230095ff'/%3E%3Cpath d='m6 18 13-12-3 9h10L13 27l3-9z' fill='white'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 40 40">
+        <g fill="none" stroke="currentColor" stroke-width="2.8">
+          <path d="M5 15V8l7-4h6m6 0 9 5v7m2 8v7l-9 5h-5m-6 0-10-6v-7" />
+          <path d="m2 20 6-1m24 1 6-1" />
+        </g>
+        <path fill="currentColor" d="M26 6 10 22h10l-5 13 17-19H21z" />
+      </symbol>
+      <symbol id="speaker" viewBox="0 0 24 24">
+        <path
+          d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"
+        />
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6" />
+      </symbol>
+      <symbol id="tv" viewBox="0 0 24 24">
+        <rect x="2.5" y="4" width="19" height="13" rx="2" />
+        <path d="M8 21h8m-4-4v4" />
+      </symbol>
+      <symbol id="reset-icon" viewBox="0 0 24 24">
+        <path d="M4 5v6h6" />
+        <path d="M4.5 10A8 8 0 1 1 5 16" />
+      </symbol>
+      <symbol id="clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="13" r="8" />
+        <path d="M12 9v4l3 2M10 2h4m-2 0v3m6 1 2-2" />
+      </symbol>
+      <symbol id="layers" viewBox="0 0 24 24">
+        <path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" />
+      </symbol>
+      <symbol id="bolt" viewBox="0 0 24 24">
+        <path d="m14 2-11 13h8l-1 7L21 9h-8z" />
+      </symbol>
+      <symbol id="scope" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7.5" />
+        <circle cx="12" cy="12" r="2" />
+        <path d="M12 1v5m0 12v5M1 12h5m12 0h5" />
+      </symbol>
+      <symbol id="wave" viewBox="0 0 24 24">
+        <path d="M2 12h4l3-8 5 16 3-8h5" />
+      </symbol>
+      <symbol id="trophy" viewBox="0 0 24 24">
+        <path
+          d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5m-4 2v4m-5 2h10"
+        />
+      </symbol>
+      <symbol id="radio" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="1.5" />
+        <path
+          d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+        />
+      </symbol>
+      <symbol id="mouse" viewBox="0 0 24 24">
+        <rect x="5" y="2" width="14" height="20" rx="7" />
+        <path d="M12 5v4" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M4 12h15m-6-6 6 6-6 6" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="apex" viewBox="0 0 24 24">
+        <path d="m12 2 10 10-10 10L2 12z" />
+        <path d="m12 8 4 4-4 4-4-4z" />
+      </symbol>
+      <symbol id="hazard" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m9 9 6 6m0-6-6 6" />
+      </symbol>
+    </svg>
+    <header class="topbar">
+      <div class="nav-shell">
+        <div class="brand-group">
+          <a href="./" class="brand"
+            ><svg aria-hidden="true"><use href="#mark" /></svg>SkyFlick</a
+          ><span class="partner">Cloud9 × Booth Arcade</span>
+        </div>
+        <div class="mode-switch kiosk-only" aria-label="Game mode" role="group">
+          <button data-mode="sprint" aria-pressed="true">
+            Booth Sprint <span>· 45s</span></button
+          ><button data-mode="pro" aria-pressed="false">
+            Pro Reflex <span>· 60s</span>
+          </button>
+        </div>
+        <nav class="nav-actions kiosk-only" aria-label="Booth controls">
+          <button id="sound" aria-pressed="true" aria-label="Sound On">
+            <svg><use href="#speaker" /></svg><span>Sound On</span>
+          </button>
+          <a
+            class="tv-link"
+            href="./?mode=board"
+            target="_blank"
+            rel="noopener"
+            aria-label="Open Live TV Board"
+            ><svg><use href="#tv" /></svg><span>Open Live TV Board</span></a
+          >
+          <button id="reset" aria-label="Reset Run (R)">
+            <svg><use href="#reset-icon" /></svg><span>Reset Run</span><kbd>R</kbd>
+          </button>
+        </nav>
+        <a class="return" href="./" hidden
+          >Return to Kiosk Arena <svg><use href="#arrow" /></svg
+        ></a>
+      </div>
+    </header>
+    <main id="kiosk" class="shell">
+      <div class="page-heading">
+        <div>
+          <p class="event"><i></i>SKY’S THE LIMIT <span>/</span> 2026</p>
+          <h1>Precision Arena<span class="period">.</span></h1>
+        </div>
+        <span class="online"><i class="dot"></i>Range online</span>
+      </div>
+      <div class="layout">
+        <section class="stage card" aria-label="Precision range stage">
+          <div class="hud">
+            <div id="timer-cell">
+              <span
+                ><svg><use href="#clock" /></svg>TIME</span
+              ><b id="time">45.0<small>s</small></b>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#layers" /></svg>SCORE</span
+              ><b id="score">0</b>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#bolt" /></svg>COMBO</span
+              ><b id="combo">×1</b>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#scope" /></svg>ACCURACY</span
+              ><b id="accuracy">—</b>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#wave" /></svg>REACTION</span
+              ><b id="reaction">—</b>
+            </div>
+          </div>
+          <div class="arena" data-phase="idle">
+            <canvas
+              id="range"
+              aria-label="Sky-Range aim canvas. Click blue cores and amber diamonds. Avoid red decoys."
+            ></canvas>
+            <div class="range-captions">
+              <span
+                ><svg><use href="#scope" /></svg> RANGE / 01</span
+              ><span id="phase"><i></i>STANDBY</span>
+            </div>
+            <div id="ready" class="overlay ready">
+              <svg
+                class="hero-reticle"
+                aria-hidden="true"
+                viewBox="0 0 130 104"
+              >
+                <g fill="none" stroke="currentColor">
+                  <ellipse
+                    cx="65"
+                    cy="52"
+                    rx="58"
+                    ry="25"
+                    transform="rotate(-26 65 52)"
+                    opacity=".53"
+                  />
+                  <circle
+                    cx="65"
+                    cy="52"
+                    r="40"
+                    stroke-dasharray="1 5"
+                    opacity=".87"
+                  />
+                  <circle cx="65" cy="52" r="32" opacity=".6" />
+                  <path d="M65 4v12m0 72v12M14 52h12m78 0h12" />
+                  <g stroke-width="2.6">
+                    <path
+                      d="M34 43a32 32 0 0 1 25-23m12 64a32 32 0 0 0 25-23"
+                    />
+                  </g>
+                </g>
+                <path fill="#0095ff" d="m65 31 19 21-19 21-19-21z" />
+                <path fill="#86dfff" d="m65 31 1 21H46z" />
+                <path fill="#0065ce" d="M66 52h18L65 73z" />
+                <circle cx="116" cy="27" r="2.6" fill="#86dfff" />
+              </svg>
+              <h2>Sky-Range<span>.</span></h2>
+              <p id="mode-subtitle">
+                Booth Sprint <i></i> 45-second precision run
+              </p>
+              <div class="target-guide">
+                <span
+                  ><svg class="core"><use href="#scope" /></svg
+                  ><span>Sky Core <b>+100 / Crit +45</b></span></span
+                >
+                <span
+                  ><svg class="apex"><use href="#apex" /></svg
+                  ><span>Apex Reflex <b>+240</b></span></span
+                >
+                <span
+                  ><svg class="decoy"><use href="#hazard" /></svg
+                  ><span>Avoid Decoy <b>−150</b></span></span
+                >
+              </div>
+              <button class="primary start" data-action="start">
+                <svg><use href="#play" /></svg><span>START 45s SPRINT</span
+                ><svg><use href="#arrow" /></svg>
+              </button>
+            </div>
+            <section
+              class="overlay result"
+              id="result"
+              aria-label="Round results"
+              hidden
+            >
+              <div class="result-card">
+                <p class="result-label">
+                  <svg><use href="#scope" /></svg> ROUND COMPLETE
+                </p>
+                <span class="tier" id="result-tier"></span>
+                <h2 id="result-score"></h2>
+                <div id="result-stats" class="result-stats"></div>
+                <form id="save-form">
+                  <label for="handle">Booth callsign</label>
+                  <div>
+                    <input
+                      id="handle"
+                      maxlength="14"
+                      placeholder="Enter handle (e.g. SKY_ACE)"
+                      autocomplete="off"
+                      spellcheck="false"
+                    /><button class="save" type="submit">
+                      Save to Leaderboard
+                    </button>
+                  </div>
+                </form>
+                <p class="saved" id="saved" role="status"></p>
+                <button class="primary" id="next">
+                  Next Player / Play Again <kbd>R</kbd>
+                </button>
+              </div>
+            </section>
+            <div class="coords" aria-hidden="true">
+              <span id="coordinates">X 0000 &nbsp; Y 0000</span
+              ><span class="ruler"></span>
+            </div>
+          </div>
+          <div class="stage-foot">
+            <span
+              ><svg><use href="#mouse" /></svg>Aim &amp; fire
+              <b>Left click</b></span
+            ><span><kbd>Space</kbd> Start <kbd>R</kbd> Reset</span>
+          </div>
+        </section>
+        <aside>
+          <section class="leader card" aria-labelledby="leader-title">
+            <div class="leader-head">
+              <div class="panel-label">
+                <svg><use href="#trophy" /></svg>DAILY BOOTH
+              </div>
+              <h2 id="leader-title" aria-label="Daily Booth Leaderboard">
+                Leaderboard
+              </h2>
+              <span class="offline"><i class="dot"></i>Offline Ready</span>
+            </div>
+            <ol id="rankings"></ol>
+            <div class="leader-foot">
+              <span class="micro">TOP 10 DAILY SCORES</span
+              ><button id="reset-day">
+                <svg><use href="#reset-icon" /></svg>Reset Day
+              </button>
+            </div>
+            <div class="confirm" id="confirm" hidden>
+              <p>Reset today’s scores to the booth demo lineup?</p>
+              <button id="cancel-day">Cancel</button
+              ><button id="confirm-day">Reset scores</button>
+            </div>
+          </section>
+          <section class="tips">
+            <div class="tip-icon">
+              <svg><use href="#mouse" /></svg>
+            </div>
+            <div>
+              <h3>Booth tips</h3>
+              <p>
+                Mouse-only play. Press <kbd>R</kbd> for instant reset. Open the
+                TV Board for a dual-monitor display.
+              </p>
+            </div>
+          </section>
+        </aside>
+      </div>
+      <footer class="event-footer">
+        <span><i class="slashes"></i>Cloud9 <em>×</em> JetBrains</span
+        ><span>SKY’S THE LIMIT HACKATHON <b>/</b> 2026</span>
+      </footer>
+    </main>
+    <main id="broadcast" class="shell" hidden>
+      <div class="page-heading">
+        <div>
+          <p class="event"><i></i>CLOUD9 BOOTH LIVE TV</p>
+          <h1>Daily leaderboard<span class="period">.</span></h1>
+        </div>
+        <span class="online" id="sync"
+          ><i class="dot"></i>LIVE SYNC · NO WI-FI NEEDED</span
+        >
+      </div>
+      <table class="tv-table">
+        <caption class="micro">
+          Top 10 daily scores
+        </caption>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Callsign</th>
+            <th>Rank tier</th>
+            <th>Accuracy</th>
+            <th>Avg reaction</th>
+            <th>Max combo</th>
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody id="tv-rows"></tbody>
+      </table>
+    </main>
+  </body>
+</html>
