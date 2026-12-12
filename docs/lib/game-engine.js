@@ -1,44 +1,35 @@
-// SkyFlick — Deterministic 60fps Esports Reflex, Flick-Shot & Trigger-Discipline Engine
-// 100% original mechanics & theme (no third-party IP). Designed for sub-60s Cloud9 event booth sessions.
+import {
+  BULLSEYE,
+  computeMultiplier,
+  computeRankTier,
+  difficulty,
+  GAME_MODES,
+  HEIGHT,
+  LINK_MS,
+  seededRandom,
+  SURGE_MS,
+  TARGET_TYPES,
+  WIDTH,
+} from "./rules.js";
+import { hitIndex, moveTargets, occupiedSlots, spawnTarget } from "./targets.js";
 
-export const GAME_MODES = {
-  sprint: {
-    id: "sprint",
-    label: "Booth Sprint",
-    durationMs: 45_000,
-    maxConcurrent: 3,
-    targetLifeMs: 2250,
-    apexChance: 0.18,
-    decoyChance: 0.14,
-    description: "45s fast booth cycle — keeps event lines moving",
-  },
-  pro: {
-    id: "pro",
-    label: "Pro Reflex 60s",
-    durationMs: 60_000,
-    maxConcurrent: 4,
-    targetLifeMs: 1850,
-    apexChance: 0.22,
-    decoyChance: 0.18,
-    description: "60s tighter hitboxes, faster spawns & stricter trigger discipline",
-  },
-};
+export { GAME_MODES, TARGET_TYPES, computeMultiplier, computeRankTier, seededRandom, spawnTarget };
 
-export const TARGET_TYPES = {
-  core: { id: "core", label: "Sky Core", basePoints: 100, radius: 34, color: "#0095FF" },
-  apex: { id: "apex", label: "Apex Reflex", basePoints: 240, radius: 24, color: "#F59E0B" },
-  decoy: { id: "decoy", label: "Hazard Decoy", basePoints: -150, radius: 30, color: "#E11D48" },
-};
-
-export function createSession(modeId = "sprint", nowMs = 0) {
-  const mode = GAME_MODES[modeId] || GAME_MODES.sprint;
+export function createSession(modeId = "sprint", nowMs = 0, seed = 1) {
+  const mode = Object.hasOwn(GAME_MODES, modeId) ? GAME_MODES[modeId] : GAME_MODES.sprint;
+  const startedAtMs = Math.round(nowMs);
   return {
     modeId: mode.id,
     durationMs: mode.durationMs,
-    startedAtMs: nowMs,
+    seed: seed >>> 0,
+    rng: seededRandom(seed),
+    startedAtMs,
+    clockMs: startedAtMs,
     elapsedMs: 0,
     remainingMs: mode.durationMs,
-    status: "running", // 'idle' | 'running' | 'finished'
+    status: "running",
+    surge: false,
+    overdriveMs: 0,
     score: 0,
     combo: 0,
     maxCombo: 0,
@@ -47,222 +38,244 @@ export function createSession(modeId = "sprint", nowMs = 0) {
     hits: 0,
     bullseyes: 0,
     apexHits: 0,
+    chainHits: 0,
+    links: 0,
     decoyHits: 0,
     misses: 0,
     expiredGood: 0,
     reactionSamplesMs: [],
+    reactionEmaMs: null,
+    offsets: [],
+    trace: [],
+    targets: [],
     nextTargetId: 1,
-    targets: [], // { id, type, x, y, radius, spawnedAtMs, expiresAtMs }
+    nextSpawnAtMs: startedAtMs,
+    link: null,
     lastFeedback: null,
+    lostAtMs: null,
+    width: WIDTH,
+    height: HEIGHT,
   };
 }
 
-export function computeMultiplier(combo) {
-  if (combo >= 20) return 5;
-  if (combo >= 12) return 4;
-  if (combo >= 7) return 3;
-  if (combo >= 3) return 2;
-  return 1;
+function breakCombo(s) {
+  s.combo = 0;
+  s.multiplier = 1;
+  s.link = null;
 }
 
-export function computeRankTier({ score, accuracyPct, avgReactionMs }) {
-  if (score >= 9500 && accuracyPct >= 86) return { tier: "RADIANT SKY", color: "#F59E0B" };
-  if (score >= 6500 && accuracyPct >= 78) return { tier: "CHALLENGER", color: "#0095FF" };
-  if (score >= 4200) return { tier: "PRO TIER", color: "#10B981" };
-  if (score >= 2200) return { tier: "CONTENDER", color: "#60A5FA" };
-  return { tier: "ROOKIE", color: "#94A3B8" };
+function queueSupply(s) {
+  const pace = difficulty(s);
+  if (occupiedSlots(s.targets) >= pace.slots) return;
+  const gap = s.targets.some((t) => t.type !== "decoy") ? pace.cadence : 90;
+  s.nextSpawnAtMs = Math.min(s.nextSpawnAtMs, s.clockMs + gap);
 }
 
-/**
- * Spawns a non-overlapping target inside arena (width x height with safe margin).
- */
-export function spawnTarget(session, width, height, nowMs, rng = Math.random) {
-  const mode = GAME_MODES[session.modeId] || GAME_MODES.sprint;
-  const progress = Math.min(1, session.elapsedMs / Math.max(1, session.durationMs));
-  // Escalate pace smoothly in the final 15s ("Overdrive" wave!)
-  const speedFactor = 1 - progress * 0.28;
-
-  const roll = rng();
-  const hasGood = session.targets.some((t) => t.type !== "decoy");
-  let type = "core";
-  if (hasGood && roll < mode.decoyChance) type = "decoy";
-  else if (roll < mode.decoyChance + mode.apexChance) type = "apex";
-
-  const spec = TARGET_TYPES[type];
-  const radius = Math.max(18, Math.round(spec.radius * (1 - progress * 0.14)));
-  const pad = radius + 24;
-  const minX = pad;
-  const maxX = Math.max(pad + 10, width - pad);
-  const minY = pad + 20;
-  const maxY = Math.max(minY + 10, height - pad);
-
-  let x = minX + rng() * (maxX - minX);
-  let y = minY + rng() * (maxY - minY);
-
-  // Try up to 14 placements to avoid overlapping existing targets
-  for (let attempt = 0; attempt < 14; attempt++) {
-    const cx = minX + rng() * (maxX - minX);
-    const cy = minY + rng() * (maxY - minY);
-    const overlaps = session.targets.some((t) => Math.hypot(t.x - cx, t.y - cy) < t.radius + radius + 28);
-    if (!overlaps) {
-      x = cx;
-      y = cy;
-      break;
-    }
+function advanceClock(s, at) {
+  if (s.multiplier === 5) s.overdriveMs += at - s.clockMs;
+  s.clockMs = at;
+  s.elapsedMs = at - s.startedAtMs;
+  s.remainingMs = s.durationMs - s.elapsedMs;
+  if (s.remainingMs === 0) {
+    s.status = "finished";
+    s.surge = false;
+    s.link = null;
+    s.targets.length = 0;
+    s.nextSpawnAtMs = Infinity;
+    return;
   }
-
-  const baseLife = type === "apex" ? mode.targetLifeMs * 0.72 : type === "decoy" ? mode.targetLifeMs * 0.85 : mode.targetLifeMs;
-  const lifeMs = Math.max(850, Math.round(baseLife * speedFactor));
-
-  const target = {
-    id: session.nextTargetId++,
-    type,
-    x: Math.round(x),
-    y: Math.round(y),
-    radius,
-    spawnedAtMs: nowMs,
-    expiresAtMs: nowMs + lifeMs,
-    lifeMs,
-  };
-  session.targets.push(target);
-  return target;
+  if (s.link && at > s.link.until) s.link = null;
+  for (let i = s.targets.length - 1; i >= 0; i--) {
+    const target = s.targets[i];
+    if (target.expiresAtMs > at) continue;
+    s.targets.splice(i, 1);
+    if (target.type !== "decoy") {
+      s.expiredGood++;
+      if (s.combo > 0) s.lostAtMs = at;
+      breakCombo(s);
+    }
+    queueSupply(s);
+  }
+  moveTargets(s.targets, at);
 }
 
-/**
- * Advances simulation clock, removes expired targets, and tops up active arena targets.
- */
-export function tickSession(session, nowMs, width, height, rng = Math.random) {
-  if (session.status !== "running") return session;
-
-  session.elapsedMs = Math.max(0, nowMs - session.startedAtMs);
-  session.remainingMs = Math.max(0, session.durationMs - session.elapsedMs);
-
-  const kept = [];
-  for (const t of session.targets) {
-    if (nowMs >= t.expiresAtMs) {
-      if (t.type !== "decoy") {
-        session.expiredGood += 1;
-        session.combo = 0;
-        session.multiplier = 1;
+// Jump between simulation events. Replay needs only seed + shots, even if a tab missed frames.
+export function tickSession(s, nowMs, width = s.width, height = s.height, rng = s.rng) {
+  if (s.status !== "running" || !Number.isFinite(nowMs)) return s;
+  s.width = width;
+  s.height = height;
+  const end = s.startedAtMs + s.durationMs;
+  const until = Math.min(end, Math.max(s.clockMs, Math.round(nowMs)));
+  while (true) {
+    const surgeAt = s.modeId === "sprint" && !s.surge ? end - SURGE_MS : Infinity;
+    let at = Math.min(s.nextSpawnAtMs, surgeAt, until);
+    for (const target of s.targets) at = Math.min(at, target.expiresAtMs);
+    advanceClock(s, at);
+    if (s.status === "finished") break;
+    if (at === surgeAt) {
+      s.surge = true;
+      s.nextSpawnAtMs = at;
+    }
+    if (at === s.nextSpawnAtMs) {
+      const slots = difficulty(s).slots;
+      const opening = at === s.startedAtMs;
+      s.nextSpawnAtMs = Infinity;
+      while (occupiedSlots(s.targets) < slots) {
+        const target = spawnTarget(s, width, height, at, rng);
+        if (!target || !opening) break;
       }
-    } else {
-      kept.push(t);
+      queueSupply(s);
     }
+    if (at === until) break;
   }
-  session.targets = kept;
-
-  if (session.remainingMs <= 0) {
-    session.status = "finished";
-    session.targets = [];
-    return session;
-  }
-
-  const mode = GAME_MODES[session.modeId] || GAME_MODES.sprint;
-  const overdrive = session.remainingMs <= 12_000 ? 1 : 0;
-  const desired = mode.maxConcurrent + overdrive;
-  while (session.targets.length < desired) {
-    spawnTarget(session, width, height, nowMs, rng);
-  }
-  return session;
+  return s;
 }
 
-/**
- * Resolves a mouse click at (clickX, clickY) at timestamp nowMs.
- */
-export function registerShot(session, clickX, clickY, nowMs) {
-  if (session.status !== "running") return { outcome: "ignored", points: 0 };
-  session.shotsFired += 1;
+function penalty(s, x, y, hazard) {
+  const points = hazard ? TARGET_TYPES.decoy.basePoints : -25;
+  breakCombo(s);
+  if (hazard) s.decoyHits++;
+  else s.misses++;
+  s.score = Math.max(0, s.score + points);
+  return {
+    outcome: hazard ? "decoy" : "miss",
+    points,
+    x,
+    y,
+    atMs: s.clockMs,
+    label: hazard ? "HAZARD −150" : "MISS −25",
+  };
+}
 
-  // Prefer closest target within hitbox
-  let hitIdx = -1;
-  let hitDist = Infinity;
-  for (let i = 0; i < session.targets.length; i++) {
-    const t = session.targets[i];
-    const d = Math.hypot(clickX - t.x, clickY - t.y);
-    if (d <= t.radius && d < hitDist) {
-      hitDist = d;
-      hitIdx = i;
+function reward(s, target, x, y) {
+  const { type, radius, pairId } = target;
+  const dx = x - target.x,
+    dy = y - target.y;
+  const distance = Math.hypot(dx, dy);
+  const bullseye = distance <= radius * BULLSEYE;
+  const reactionMs = s.clockMs - target.spawnedAtMs;
+  s.reactionSamplesMs.push(reactionMs);
+  s.offsets.push({ dx, dy, distance, radius, bullseye });
+  s.reactionEmaMs = s.reactionEmaMs === null ? reactionMs : 0.75 * s.reactionEmaMs + 0.25 * reactionMs;
+  s.hits++;
+  if (bullseye) s.bullseyes++;
+  if (type === "apex") s.apexHits++;
+  const linked = type === "chain" && s.link?.id === pairId && s.clockMs <= s.link.until;
+  s.link = null;
+  if (type === "chain") {
+    s.chainHits++;
+    if (linked) s.links++;
+    else if (s.targets.some((t) => t.pairId === pairId)) {
+      s.link = {
+        id: pairId,
+        until: Math.min(target.expiresAtMs, s.clockMs + LINK_MS),
+        x: target.x,
+        y: target.y,
+      };
     }
   }
-
-  if (hitIdx === -1) {
-    session.misses += 1;
-    session.combo = 0;
-    session.multiplier = 1;
-    session.score = Math.max(0, session.score - 25);
-    const fb = { outcome: "miss", points: -25, x: clickX, y: clickY, label: "MISS -25", atMs: nowMs };
-    session.lastFeedback = fb;
-    return fb;
-  }
-
-  const [target] = session.targets.splice(hitIdx, 1);
-  if (target.type === "decoy") {
-    session.decoyHits += 1;
-    session.combo = 0;
-    session.multiplier = 1;
-    session.score = Math.max(0, session.score - 150);
-    const fb = { outcome: "decoy", points: -150, x: target.x, y: target.y, label: "DECOY -150", atMs: nowMs };
-    session.lastFeedback = fb;
-    return fb;
-  }
-
-  const reactionMs = Math.max(60, Math.round(nowMs - target.spawnedAtMs));
-  session.reactionSamplesMs.push(reactionMs);
-  session.hits += 1;
-  session.combo += 1;
-  if (session.combo > session.maxCombo) session.maxCombo = session.combo;
-  session.multiplier = computeMultiplier(session.combo);
-
-  const isBullseye = hitDist <= target.radius * 0.42;
-  if (isBullseye) session.bullseyes += 1;
-  if (target.type === "apex") session.apexHits += 1;
-
-  const base = TARGET_TYPES[target.type].basePoints;
-  const speedBonus = reactionMs <= 320 ? 50 : reactionMs <= 500 ? 25 : 0;
-  const precisionBonus = isBullseye ? 45 : 0;
-  const points = (base + speedBonus + precisionBonus) * session.multiplier;
-  session.score += points;
-
-  const label =
-    target.type === "apex"
-      ? `APEX +${points}`
-      : isBullseye
-      ? `CRIT +${points}`
-      : `+${points}`;
-
-  const fb = {
-    outcome: target.type === "apex" ? "apex" : isBullseye ? "bullseye" : "hit",
+  const previous = s.multiplier;
+  if (s.modeId === "precision" && !bullseye) breakCombo(s);
+  else s.combo++;
+  s.maxCombo = Math.max(s.maxCombo, s.combo);
+  s.multiplier = computeMultiplier(s.combo);
+  const bonus = linked ? 120 : type === "core" && bullseye ? 50 : 0;
+  const points = (TARGET_TYPES[type].basePoints + bonus) * s.multiplier;
+  s.score += points;
+  const outcome = type === "core" ? (bullseye ? "bullseye" : "hit") : type;
+  const title = {
+    hit: s.modeId === "precision" ? "OFF CENTER" : "CORE",
+    bullseye: "BULLSEYE",
+    apex: "DASHER",
+    chain: linked ? "LINK" : "PULSE",
+  };
+  return {
+    outcome,
+    type,
     points,
     reactionMs,
     x: target.x,
     y: target.y,
-    label,
-    atMs: nowMs,
+    atMs: s.clockMs,
+    dx,
+    dy,
+    bullseye,
+    linked,
+    overdrive: previous < 5 && s.multiplier === 5,
+    label: title[outcome] + " +" + points,
   };
-  session.lastFeedback = fb;
-  return fb;
 }
 
-export function getSessionSummary(session) {
-  const accuracyPct = session.shotsFired > 0 ? Math.round((session.hits / session.shotsFired) * 100) : 0;
-  const avgReactionMs = session.reactionSamplesMs.length
-    ? Math.round(session.reactionSamplesMs.reduce((a, b) => a + b, 0) / session.reactionSamplesMs.length)
-    : 0;
-  const bestReactionMs = session.reactionSamplesMs.length ? Math.min(...session.reactionSamplesMs) : 0;
-  const rank = computeRankTier({ score: session.score, accuracyPct, avgReactionMs });
+export function registerShot(s, clickX, clickY, nowMs) {
+  const ignored = { outcome: "ignored", points: 0 };
+  if (
+    ![nowMs, clickX, clickY].every(Number.isFinite) ||
+    nowMs < s.startedAtMs - 0.5 ||
+    clickX < 0 ||
+    clickY < 0 ||
+    clickX > s.width ||
+    clickY > s.height
+  )
+    return ignored;
+  tickSession(s, nowMs);
+  if (s.status !== "running") return ignored;
+  // Quantize once before scoring so compact receipt coordinates reproduce edge hits.
+  const x = Math.round(clickX * 100) / 100,
+    y = Math.round(clickY * 100) / 100;
+  s.trace.push([s.elapsedMs, x, y]);
+  s.shotsFired++;
+  // Let the newest action replace any previous expiry hint on the streak meter.
+  s.lostAtMs = null;
+  const i = hitIndex(s.targets, x, y);
+  const target = i === -1 ? null : s.targets.splice(i, 1)[0];
+  s.lastFeedback = !target || target.type === "decoy" ? penalty(s, x, y, !!target) : reward(s, target, x, y);
+  if (target) queueSupply(s);
+  return s.lastFeedback;
+}
 
+export function percent(n, d) {
+  if (!n || !d) return 0;
+  if (n === d) return 100;
+  const raw = (100 * n) / d;
+  // Preserve a visibly imperfect result even for one miss in a long streak.
+  if (raw >= 99.5 || raw < 0.5) return Math.min(99.9, Math.max(0.1, Math.round(raw * 10) / 10));
+  return Math.round(raw);
+}
+
+export function getSessionSummary(s) {
+  const samples = [...s.reactionSamplesMs].sort((a, b) => a - b);
+  const n = samples.length;
+  const mid = Math.floor(n / 2);
+  const accuracyPct = percent(s.hits, s.shotsFired);
+  const rank = computeRankTier({ ...s, accuracyPct });
   return {
-    modeId: session.modeId,
-    score: session.score,
+    modeId: s.modeId,
+    seed: s.seed,
+    durationMs: s.durationMs,
+    score: s.score,
     accuracyPct,
-    avgReactionMs,
-    bestReactionMs,
-    hits: session.hits,
-    bullseyes: session.bullseyes,
-    apexHits: session.apexHits,
-    decoyHits: session.decoyHits,
-    misses: session.misses,
-    maxCombo: session.maxCombo,
     rank,
+    shotsFired: s.shotsFired,
+    hits: s.hits,
+    misses: s.misses,
+    expiredGood: s.expiredGood,
+    apexHits: s.apexHits,
+    chainHits: s.chainHits,
+    links: s.links,
+    decoyHits: s.decoyHits,
+    bullseyes: s.bullseyes,
+    bullseyePct: percent(s.bullseyes, s.hits),
+    maxCombo: s.maxCombo,
+    overdriveMs: s.overdriveMs,
+    overdrivePct: percent(s.overdriveMs, s.durationMs),
+    avgReactionMs: n ? Math.round(samples.reduce((a, b) => a + b, 0) / n) : 0,
+    medianReactionMs: n ? Math.round((samples[mid] + samples[Math.floor((n - 1) / 2)]) / 2) : 0,
+    bestReactionMs: samples[0] ?? 0,
+    meanOffsetPx: n ? Math.round((s.offsets.reduce((a, b) => a + b.distance, 0) / n) * 10) / 10 : 0,
+    scatter: s.offsets.map(({ dx, dy, bullseye }) => ({
+      dx: Math.round(dx * 100) / 100,
+      dy: Math.round(dy * 100) / 100,
+      bullseye,
+    })),
   };
 }

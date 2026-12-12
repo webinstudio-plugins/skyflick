@@ -1,104 +1,208 @@
-// Offline-First Daily Booth Leaderboard + Dual-Monitor BroadcastChannel Sync
-// Works 100% locally with zero Wi-Fi for Cloud9 event booths!
+import { localDay, verifyRun } from "./receipts.js";
+import { computeRankTier } from "./rules.js";
 
-const STORAGE_KEY = "skyflick_booth_leaderboard_v1";
-const CHANNEL_NAME = "skyflick_booth_sync_v1";
+export const PREFIX = "skyflick:v2:";
+export const RUNS = PREFIX + "run:";
+export const SIGNAL = PREFIX + "signal";
+export const PREVIEW = PREFIX + "preview";
+const CHANNEL = PREFIX + "booth";
 
-export const SEED_BOOTH_SCORES = [
-  { id: "seed-1", handle: "C9_OXY", modeId: "sprint", score: 11420, accuracyPct: 94, avgReactionMs: 248, maxCombo: 26, rank: "RADIANT SKY", at: "Booth Demo" },
-  { id: "seed-2", handle: "C9_BLABER", modeId: "sprint", score: 8960, accuracyPct: 89, avgReactionMs: 284, maxCombo: 19, rank: "CHALLENGER", at: "Booth Demo" },
-  { id: "seed-3", handle: "JB_AIR", modeId: "sprint", score: 6780, accuracyPct: 85, avgReactionMs: 312, maxCombo: 14, rank: "CHALLENGER", at: "Booth Demo" },
-  { id: "seed-4", handle: "SKY_FAN", modeId: "sprint", score: 4540, accuracyPct: 79, avgReactionMs: 356, maxCombo: 10, rank: "PRO TIER", at: "Booth Demo" },
-];
+// Fictional exhibition lineup. It has no receipts and never shares a ranking with players.
+export const DEMO = [
+  ["NOVA", 48650, 98, 314, 158, 35, "sprint"],
+  ["JETSTREAM", 42840, 95, 327, 141, 33, "pro"],
+  ["PIXEL", 36520, 99, 351, 179, 29, "sprint"],
+  ["ECHO", 29340, 91, 382, 165, 27, "precision"],
+  ["KAI", 24780, 88, 416, 206, 21, "sprint"],
+  ["ORBIT", 18100, 85, 457, 194, 18, "pro"],
+  ["MISTRAL", 15750, 84, 478, 231, 16, "sprint"],
+  ["DUSK", 10980, 79, 519, 212, 13, "precision"],
+  ["SWIFT", 8540, 77, 558, 256, 11, "pro"],
+  ["ZEPHYR", 5340, 73, 645, 274, 9, "sprint"],
+].map(([handle, score, accuracyPct, avgReactionMs, bestReactionMs, maxCombo, modeId], index) => ({
+  id: "demo-" + index,
+  handle,
+  score,
+  accuracyPct,
+  avgReactionMs,
+  bestReactionMs,
+  maxCombo,
+  modeId,
+  kind: "demo",
+  rank: computeRankTier({ score, accuracyPct, modeId }).tier,
+}));
 
-export function loadLeaderboard(storage = globalThis.localStorage) {
-  try {
-    const raw = storage?.getItem(STORAGE_KEY);
-    if (!raw) return [...SEED_BOOTH_SCORES];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.length) return [...SEED_BOOTH_SCORES];
-    return parsed.sort((a, b) => b.score - a.score).slice(0, 20);
-  } catch {
-    return [...SEED_BOOTH_SCORES];
+function accuracy(run) {
+  return run.shotsFired ? run.hits / run.shotsFired : run.accuracyPct / 100;
+}
+
+export function compareRuns(a, b) {
+  return (
+    b.score - a.score ||
+    accuracy(b) - accuracy(a) ||
+    a.meanOffsetPx - b.meanOffsetPx ||
+    a.avgReactionMs - b.avgReactionMs ||
+    a.at.localeCompare(b.at) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+export function records(entries) {
+  let fastest = null,
+    accurate = null;
+  for (const run of entries) {
+    if (run.bestReactionMs > 0 && (!fastest || run.bestReactionMs < fastest.bestReactionMs)) fastest = run;
+    if (accuracy(run) > 0 && (!accurate || accuracy(run) > accuracy(accurate))) accurate = run;
   }
+  return { fastest, accurate };
 }
 
-export function saveLeaderboard(entries, storage = globalThis.localStorage) {
-  const sorted = [...entries].sort((a, b) => b.score - a.score).slice(0, 20);
+export function browserStorage() {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(sorted));
+    const storage = window.localStorage;
+    const probe = PREFIX + "check";
+    storage.setItem(probe, "1");
+    storage.removeItem(probe);
+    return storage;
   } catch {
-    // ignore storage quota errors
-  }
-  return sorted;
-}
-
-export function recordBoothScore(entry, storage = globalThis.localStorage) {
-  const cleanHandle =
-    String(entry.handle || "PLAYER")
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9_\-. ]/g, "")
-      .slice(0, 14) || "PLAYER";
-
-  const now = new Date();
-  const timeLabel = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const item = {
-    id: `run_${Date.now().toString(36)}`,
-    handle: cleanHandle,
-    modeId: entry.modeId || "sprint",
-    score: Math.max(0, Math.round(Number(entry.score || 0))),
-    accuracyPct: Math.min(100, Math.max(0, Math.round(Number(entry.accuracyPct || 0)))),
-    avgReactionMs: Math.max(0, Math.round(Number(entry.avgReactionMs || 0))),
-    maxCombo: Math.max(0, Math.round(Number(entry.maxCombo || 0))),
-    rank: entry.rank?.tier || entry.rank || "CONTENDER",
-    at: timeLabel,
-  };
-
-  const next = saveLeaderboard([...loadLeaderboard(storage), item], storage);
-  const placement = next.findIndex((x) => x.id === item.id) + 1;
-  broadcastSync({ type: "leaderboard-updated", entries: next, latestId: item.id });
-  return { entries: next, item, placement };
-}
-
-export function resetDailyLeaderboard(storage = globalThis.localStorage) {
-  const fresh = saveLeaderboard([...SEED_BOOTH_SCORES], storage);
-  broadcastSync({ type: "leaderboard-updated", entries: fresh, latestId: null });
-  return fresh;
-}
-
-export function broadcastSync(payload) {
-  try {
-    if (typeof BroadcastChannel !== "undefined") {
-      const ch = new BroadcastChannel(CHANNEL_NAME);
-      ch.postMessage(payload);
-      ch.close();
+    // Reads can still work when the quota is full.
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
     }
-  } catch {
-    // non-browser environment
   }
 }
 
-export function subscribeBoothSync(onUpdate) {
-  let ch = null;
-  try {
-    if (typeof BroadcastChannel !== "undefined") {
-      ch = new BroadcastChannel(CHANNEL_NAME);
-      ch.onmessage = (e) => {
-        if (e.data?.type === "leaderboard-updated") onUpdate(e.data.entries, e.data.latestId);
-      };
+export function keysOf(storage, prefix) {
+  const keys = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key?.startsWith(prefix)) keys.push(key);
+  }
+  return keys;
+}
+
+export function runKey(run) {
+  return RUNS + run.day + ":" + run.id;
+}
+
+// A key per round avoids read-modify-write races between kiosks. Cache only unchanged bytes.
+export function createLedger(storage) {
+  const cache = new Map();
+
+  async function read(day = localDay()) {
+    const live = [],
+      tests = [],
+      invalid = [];
+    const keys = storage ? keysOf(storage, RUNS + day + ":") : [];
+    const present = new Set(keys);
+    for (const key of cache.keys()) if (!present.has(key)) cache.delete(key);
+    for (const key of keys) {
+      const raw = storage.getItem(key);
+      let record = cache.get(key);
+      if (!record || record.raw !== raw) {
+        let run = null;
+        try {
+          const value = JSON.parse(raw);
+          if (runKey(value) === key && value.day === day && (await verifyRun(value))) run = value;
+        } catch {
+          /* Flag malformed data without discarding the original. */
+        }
+        record = { raw, run };
+        cache.set(key, record);
+      }
+      if (!record.run) invalid.push(key);
+      else if (record.run.kind === "test") tests.push(record.run);
+      else live.push(record.run);
     }
+    live.sort(compareRuns);
+    tests.sort(compareRuns);
+    const preview = storage?.getItem(PREVIEW);
+    const demo = preview === "on" || (preview !== "off" && !live.length && !invalid.length);
+    return { day, live, tests, invalid, demo, entries: demo ? DEMO : live };
+  }
+
+  async function add(run) {
+    if (!storage) throw new Error("Storage is unavailable");
+    if (!(await verifyRun(run))) throw new Error("Receipt verification failed");
+    const key = runKey(run);
+    if (storage.getItem(key) !== null) throw new Error("Already posted");
+    const previous = await read(run.day);
+    storage.setItem(key, JSON.stringify(run));
+    if (run.kind === "live" && storage.getItem(PREVIEW) === "on") storage.removeItem(PREVIEW);
+    const current = await read(run.day);
+    const list = run.kind === "test" ? current.tests : current.live;
+    return {
+      ...current,
+      placement: list.findIndex((entry) => entry.id === run.id) + 1,
+      high: run.kind === "live" && run.score > (previous.live[0]?.score ?? 0),
+    };
+  }
+
+  async function clearTests(day = localDay()) {
+    const { tests } = await read(day);
+    for (const run of tests) storage.removeItem(runKey(run));
+    return tests.length;
+  }
+
+  function preview(on) {
+    storage.setItem(PREVIEW, on ? "on" : "off");
+  }
+
+  return { read, add, clearTests, preview };
+}
+
+// Both transports carry the same ID. Use storage events for a browser without a channel.
+// Scores are always re-read from the local ledger, never trusted from a message.
+export function connectBooth(onUpdate, storage, host = window) {
+  const seen = new Set();
+  let channel;
+  function deliver(signal) {
+    if (!signal?.id || seen.has(signal.id) || typeof signal.type !== "string") return;
+    seen.add(signal.id);
+    if (seen.size > 64) seen.delete(seen.values().next().value);
+    onUpdate(signal);
+  }
+  function onStorage(event) {
+    if (event.key === SIGNAL && event.newValue) {
+      try {
+        deliver(JSON.parse(event.newValue));
+      } catch {
+        /* Ignore malformed messages. */
+      }
+    } else if (event.key === null || event.key?.startsWith(RUNS) || event.key === PREVIEW) {
+      onUpdate({ type: "refresh" });
+    }
+  }
+  try {
+    channel = new host.BroadcastChannel(CHANNEL);
+    channel.onmessage = (event) => deliver(event.data);
   } catch {
-    // ignore
+    /* The storage listener below also works by itself. */
   }
-  const onStorage = (e) => {
-    if (e.key === STORAGE_KEY) onUpdate(loadLeaderboard(), null);
-  };
-  if (typeof window !== "undefined") {
-    window.addEventListener("storage", onStorage);
-  }
-  return () => {
-    ch?.close();
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
+  host.addEventListener("storage", onStorage);
+
+  return {
+    send(message) {
+      const signal = { ...message, id: crypto.randomUUID(), sentAt: Date.now() };
+      channel?.postMessage(signal);
+      try {
+        storage?.setItem(SIGNAL, JSON.stringify(signal));
+      } catch {
+        /* Channel still active. */
+      }
+    },
+    latest() {
+      try {
+        return JSON.parse(storage?.getItem(SIGNAL) || "null");
+      } catch {
+        return null;
+      }
+    },
+    close() {
+      host.removeEventListener("storage", onStorage);
+      channel?.close();
+    },
   };
 }

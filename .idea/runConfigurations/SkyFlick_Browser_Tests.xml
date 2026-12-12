@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="SkyFlick Browser Tests" type="NodeJSConfigurationType" node-parameters="--test" path-to-js-file="browser/booth.test.mjs" working-dir="$PROJECT_DIR$">
+    <envs>
+      <env name="CUDA_VISIBLE_DEVICES" value="" />
+    </envs>
+    <method v="2" />
+  </configuration>
+</component>

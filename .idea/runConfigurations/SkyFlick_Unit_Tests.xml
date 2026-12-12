@@ -1,5 +1,8 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="SkyFlick Unit Tests" type="NodeJSConfigurationType" application-parameters="--test test/game-engine.test.mjs" working-dir="$PROJECT_DIR$">
+  <configuration default="false" name="SkyFlick Unit Tests" type="NodeJSConfigurationType" node-parameters="--test" path-to-js-file="test/game-engine.test.mjs" application-parameters="test/leaderboard.test.mjs test/booth.test.mjs" working-dir="$PROJECT_DIR$">
+    <envs>
+      <env name="CUDA_VISIBLE_DEVICES" value="" />
+    </envs>
     <method v="2" />
   </configuration>
 </component>

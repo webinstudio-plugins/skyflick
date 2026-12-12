@@ -1,14 +1,23 @@
 {
   "name": "skyflick",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "private": true,
   "type": "module",
-  "description": "SkyFlick — Booth-Ready Esports Reflex, Flick-Shot & Trigger-Discipline Mini Game with Dual-Monitor Local Live Leaderboard (Cloud9 x JetBrains Hackathon 2026)",
+  "description": "SkyFlick — offline reflex arcade with live booth standings and signed daily results",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/game-engine.test.mjs"
+    "offline": "node scripts/offline.mjs",
+    "test": "node --test test/game-engine.test.mjs test/leaderboard.test.mjs test/booth.test.mjs",
+    "test:browser": "node --test browser/booth.test.mjs",
+    "test:all": "npm test && npm run test:browser",
+    "pace": "node browser/pace.mjs",
+    "capture": "node browser/capture.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.1.0"
   }
 }
